@@ -1,0 +1,517 @@
+{
+  "name": "IdeaThrone – Daily reminders",
+  "nodes": [
+    {
+      "id": "T-2h-sch",
+      "name": "T-2h Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 19 * * *"
+            }
+          ]
+        }
+      },
+      "notes": "T-2h reminder 19:30 IST — topic (cron in Asia/Kolkata per workflow timezone)."
+    },
+    {
+      "id": "T-2h-sess",
+      "name": "Get session (T-2h)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        240
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT s.id, s.topic, s.zoom_link, s.status\nFROM (SELECT 1) AS d\nLEFT JOIN public.sessions s\n  ON s.date = (now() AT TIME ZONE 'Asia/Kolkata')::date\n AND s.status IN ('scheduled','live')\nORDER BY s.id DESC\nLIMIT 1;",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Always returns exactly 1 row (LEFT JOIN). id is NULL when no session is scheduled today."
+    },
+    {
+      "id": "T-2h-if",
+      "name": "T-2h Has session?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        480,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "T-2h-if-c",
+              "leftValue": "={{ $json.id !== null && $json.id !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "TRUE -> send. FALSE -> log + stop."
+    },
+    {
+      "id": "T-2h-mem",
+      "name": "T-2h Get members",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        720,
+        220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, full_name, mobile, replace(mobile,'+','') AS mobile_wa\nFROM public.members\nWHERE opt_out = false AND paid_status <> 'expired';",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Active members, not opted out, not expired."
+    },
+    {
+      "id": "T-2h-bld",
+      "name": "T-2h Build payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const sess = $('Get session (T-2h)').first().json;\nconst to = $json.mobile_wa;\nconst payload = { messaging_product: 'whatsapp', to, type: 'template',\n  template: { name: 'idea_throne_t2h', language: { code: 'en' },\n    components: [ { type: 'body', parameters: [ { type: 'text', text: sess.topic } ] } ] } };\nreturn { to, payload };"
+      },
+      "notes": "Builds one WhatsApp template payload per member, injecting T-2h reminder 19:30 IST — topic variable."
+    },
+    {
+      "id": "T-2h-wa",
+      "name": "T-2h WA send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1200,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "notes": "Sends idea_throne_t2h to each member. Retries 3x; failures -> error output."
+    },
+    {
+      "id": "T-2h-lf",
+      "name": "T-2h Log send fail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1420,
+        280
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "console.log('[IdeaThrone][WF2] idea_throne_t2h send failed:', JSON.stringify($json));\nreturn $json;"
+      },
+      "notes": "Error branch for failed sends."
+    },
+    {
+      "id": "T-2h-ns",
+      "name": "T-2h Log no session",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "console.log('[IdeaThrone][WF2] No session scheduled today — T-2h reminder 19:30 IST — topic skipped.');\nreturn [];"
+      },
+      "notes": "No session today -> log and stop (no messages sent)."
+    },
+    {
+      "id": "T-10m-sch",
+      "name": "T-10m Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        640
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "20 21 * * *"
+            }
+          ]
+        }
+      },
+      "notes": "T-10m reminder 21:20 IST — zoom_link (cron in Asia/Kolkata per workflow timezone)."
+    },
+    {
+      "id": "T-10m-sess",
+      "name": "Get session (T-10m)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        640
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT s.id, s.topic, s.zoom_link, s.status\nFROM (SELECT 1) AS d\nLEFT JOIN public.sessions s\n  ON s.date = (now() AT TIME ZONE 'Asia/Kolkata')::date\n AND s.status IN ('scheduled','live')\nORDER BY s.id DESC\nLIMIT 1;",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Always returns exactly 1 row (LEFT JOIN). id is NULL when no session is scheduled today."
+    },
+    {
+      "id": "T-10m-if",
+      "name": "T-10m Has session?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        480,
+        640
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "T-10m-if-c",
+              "leftValue": "={{ $json.id !== null && $json.id !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "TRUE -> send. FALSE -> log + stop."
+    },
+    {
+      "id": "T-10m-mem",
+      "name": "T-10m Get members",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        720,
+        620
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, full_name, mobile, replace(mobile,'+','') AS mobile_wa\nFROM public.members\nWHERE opt_out = false AND paid_status <> 'expired';",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Active members, not opted out, not expired."
+    },
+    {
+      "id": "T-10m-bld",
+      "name": "T-10m Build payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        620
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const sess = $('Get session (T-10m)').first().json;\nconst to = $json.mobile_wa;\nconst payload = { messaging_product: 'whatsapp', to, type: 'template',\n  template: { name: 'idea_throne_t10', language: { code: 'en' },\n    components: [ { type: 'body', parameters: [ { type: 'text', text: sess.zoom_link } ] } ] } };\nreturn { to, payload };"
+      },
+      "notes": "Builds one WhatsApp template payload per member, injecting T-10m reminder 21:20 IST — zoom_link variable."
+    },
+    {
+      "id": "T-10m-wa",
+      "name": "T-10m WA send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1200,
+        620
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "notes": "Sends idea_throne_t10 to each member. Retries 3x; failures -> error output."
+    },
+    {
+      "id": "T-10m-lf",
+      "name": "T-10m Log send fail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1420,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "console.log('[IdeaThrone][WF2] idea_throne_t10 send failed:', JSON.stringify($json));\nreturn $json;"
+      },
+      "notes": "Error branch for failed sends."
+    },
+    {
+      "id": "T-10m-ns",
+      "name": "T-10m Log no session",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        760
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "console.log('[IdeaThrone][WF2] No session scheduled today — T-10m reminder 21:20 IST — zoom_link skipped.');\nreturn [];"
+      },
+      "notes": "No session today -> log and stop (no messages sent)."
+    },
+    {
+      "id": "WF2_note",
+      "name": "WF2_note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -40
+      ],
+      "parameters": {
+        "content": "## IdeaThrone – Daily reminders\n19:30 IST -> idea_throne_t2h ({{topic}}). 21:20 IST -> idea_throne_t10 ({{zoom_link}}).\nReads the session for today (Asia/Kolkata), sends to active, non-opted-out members.\nNo session today -> logs and does nothing.\n\n**Creds:** Supabase Postgres, Meta WhatsApp Cloud API. **Env:** WHATSAPP_PHONE_NUMBER_ID.",
+        "height": 220,
+        "width": 560,
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "T-2h Schedule": {
+      "main": [
+        [
+          {
+            "node": "Get session (T-2h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get session (T-2h)": {
+      "main": [
+        [
+          {
+            "node": "T-2h Has session?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "T-2h Has session?": {
+      "main": [
+        [
+          {
+            "node": "T-2h Get members",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "T-2h Log no session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "T-2h Get members": {
+      "main": [
+        [
+          {
+            "node": "T-2h Build payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "T-2h Build payload": {
+      "main": [
+        [
+          {
+            "node": "T-2h WA send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "T-2h WA send": {
+      "main": [
+        [],
+        [
+          {
+            "node": "T-2h Log send fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "T-10m Schedule": {
+      "main": [
+        [
+          {
+            "node": "Get session (T-10m)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get session (T-10m)": {
+      "main": [
+        [
+          {
+            "node": "T-10m Has session?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "T-10m Has session?": {
+      "main": [
+        [
+          {
+            "node": "T-10m Get members",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "T-10m Log no session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "T-10m Get members": {
+      "main": [
+        [
+          {
+            "node": "T-10m Build payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "T-10m Build payload": {
+      "main": [
+        [
+          {
+            "node": "T-10m WA send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "T-10m WA send": {
+      "main": [
+        [],
+        [
+          {
+            "node": "T-10m Log send fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  }
+}

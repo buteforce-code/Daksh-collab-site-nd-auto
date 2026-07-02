@@ -1,0 +1,148 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Idea Throne — Architecture</title>
+<style>body{margin:0;background:#F6F7F9;font-family:Segoe UI, Roboto, Helvetica, Arial, sans-serif}.bar{padding:12px 18px;background:#0B1F3A;color:#fff;display:flex;gap:14px;align-items:center;position:sticky;top:0}
+button{background:#EA4B71;color:#fff;border:0;padding:9px 16px;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px}button:hover{background:#d43d62}
+.wrap{padding:18px;overflow:auto}.wrap svg{max-width:100%;height:auto;box-shadow:0 6px 24px rgba(2,20,40,.12);border-radius:12px;background:#F6F7F9}small{opacity:.8}</style></head>
+<body><div class="bar"><strong>Idea Throne — Registration Data Flow</strong><button onclick="dl()">⬇ Download PNG (2×)</button><small id="s">open in browser · right-click SVG to save too</small></div>
+<div class="wrap" id="host"><svg xmlns="http://www.w3.org/2000/svg" width="1800" height="980" viewBox="0 0 1800 980">
+<defs>
+  <marker id="arw" markerWidth="11" markerHeight="11" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" fill="#334155"/></marker>
+</defs>
+<rect x="0" y="0" width="1800" height="980" fill="#F6F7F9"/>
+<text x="40" y="46" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="27" font-weight="800" fill="#0B1F3A">Idea Throne — Registration Data Flow</text>
+<text x="40" y="74" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#475569">WordPress form → Bit Integrations → n8n (WF1) → Supabase Postgres → WhatsApp confirm · timezone Asia/Kolkata · downstream WF2/WF3 already built</text>
+<rect x="40" y="120" width="150" height="132" rx="12" fill="#EEF2F7" stroke="#64748B" stroke-width="2"/>
+<text x="115" y="146" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">👤 Member</text>
+<text x="115" y="166" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Opens site,</text>
+<text x="115" y="182" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">fills registration</text>
+<text x="115" y="198" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">form in browser</text>
+<rect x="225" y="120" width="215" height="132" rx="12" fill="#E8F0FE" stroke="#1A73E8" stroke-width="2"/>
+<text x="332.5" y="146" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">WordPress Site</text>
+<text x="332.5" y="166" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Registration form</text>
+<text x="332.5" y="182" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">(CF7 / WPForms block)</text>
+<text x="332.5" y="198" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">consent ✓ · Turnstile</text>
+<text x="332.5" y="214" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">captcha (anti-spam)</text>
+<rect x="475" y="120" width="220" height="132" rx="12" fill="#FFF4E5" stroke="#F59E0B" stroke-width="2"/>
+<text x="585" y="146" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">Bit Integrations</text>
+<text x="585" y="166" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Trigger: form submit</text>
+<text x="585" y="182" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Map: full_name, mobile,</text>
+<text x="585" y="198" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">consent → JSON</text>
+<text x="585" y="214" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Action: Outgoing Webhook</text>
+<rect x="730" y="120" width="155" height="132" rx="12" fill="#EEF2F4" stroke="#475569" stroke-width="2"/>
+<text x="807.5" y="146" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">HTTPS / TLS Edge</text>
+<text x="807.5" y="166" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Cloudflare Tunnel</text>
+<text x="807.5" y="182" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">(demo) OR domain +</text>
+<text x="807.5" y="198" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">reverse proxy (prod)</text>
+<text x="807.5" y="214" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">port 5678 not public</text>
+<rect x="920" y="120" width="445" height="182" rx="12" fill="#FFF0ED" stroke="#EA4B71" stroke-width="2"/>
+<text x="1142.5" y="146" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#B4234C" text-anchor="middle">n8n — WF1 (Registration intake)</text>
+<text x="1142.5" y="172" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">①  Webhook  — verify shared secret header</text>
+<text x="1142.5" y="191" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">②  Validate &amp; Normalize  (+91, consent==true)</text>
+<text x="1142.5" y="210" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">③  Upsert member  (idempotent on mobile)</text>
+<text x="1142.5" y="229" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">④  Respond 200 JSON  → back to form</text>
+<text x="1142.5" y="248" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">⑤  Send WhatsApp confirm  (retry ×3 + error log)</text>
+<rect x="1420" y="120" width="340" height="132" rx="12" fill="#E7F7EE" stroke="#16A34A" stroke-width="2"/>
+<text x="1590" y="146" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#15803D" text-anchor="middle">Supabase — Postgres (source of truth)</text>
+<text x="1590" y="166" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">members · sessions · attendance</text>
+<text x="1590" y="182" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">ACID · UNIQUE(mobile) idempotency</text>
+<text x="1590" y="198" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">RLS · SSL · least-privilege · backups</text>
+<line x1="190" y1="186" x2="225" y2="186" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<line x1="440" y1="186" x2="475" y2="186" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<text x="457.5" y="180" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0f172a" text-anchor="middle">submit</text>
+<line x1="695" y1="186" x2="730" y2="186" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<text x="712.5" y="178" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0f172a" text-anchor="middle">POST+secret</text>
+<line x1="885" y1="186" x2="920" y2="186" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<text x="902.5" y="178" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0f172a" text-anchor="middle">webhook</text>
+<line x1="1365" y1="211" x2="1420" y2="200" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<text x="1392.5" y="197.5" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0f172a" text-anchor="middle">SQL upsert</text>
+<line x1="1365" y1="211" x2="1420" y2="200" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<text x="1392.5" y="213.5" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0f172a" text-anchor="middle">(parameterized $1..$n)</text>
+<path d="M1000,120 L1000,96 L585,96 L585,120" fill="none" stroke="#94A3B8" stroke-width="2.2" stroke-dasharray="6 5" marker-end="url(#arw)"/>
+<text x="792" y="90" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0f172a" text-anchor="middle">HTTP 200 OK (fast ack)</text>
+<rect x="920" y="360" width="210" height="100" rx="12" fill="#E8FBEE" stroke="#25D366" stroke-width="2"/>
+<text x="1025" y="386" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">Meta WhatsApp Cloud API</text>
+<text x="1025" y="406" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Graph API /messages</text>
+<text x="1025" y="422" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">httpHeaderAuth credential</text>
+<text x="1025" y="438" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">$env phone_number_id</text>
+<rect x="1180" y="360" width="185" height="100" rx="12" fill="#E8FBEE" stroke="#128C4B" stroke-width="2"/>
+<text x="1272.5" y="386" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">Member's WhatsApp</text>
+<text x="1272.5" y="406" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Receives</text>
+<text x="1272.5" y="422" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">idea_throne_confirm ✅</text>
+<text x="1272.5" y="438" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">(utility template)</text>
+<line x1="1010" y1="302" x2="1010" y2="360" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<text x="980" y="325" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0f172a" text-anchor="middle">⑤ template</text>
+<line x1="1130" y1="410" x2="1180" y2="410" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<rect x="1420" y="360" width="340" height="110" rx="12" fill="#F3EEFE" stroke="#7C3AED" stroke-width="2"/>
+<text x="1590" y="386" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">Daksh (non-technical) — data visibility</text>
+<text x="1590" y="406" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Supabase Table Editor (read-only login)</text>
+<text x="1590" y="422" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">— OR — one-way sync → Google Sheet (15 min)</text>
+<text x="1590" y="438" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">No raw DB access needed</text>
+<line x1="1560" y1="252" x2="1560" y2="360" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<text x="1604" y="300" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0f172a" text-anchor="middle">read-only</text>
+<rect x="40" y="500" width="1720" height="196" rx="14" fill="#ffffff" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="56" y="522" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#64748B">Downstream automations — already BUILT, currently INACTIVE (activate after demo)</text>
+<rect x="70" y="540" width="215" height="120" rx="12" fill="#FFF7ED" stroke="#EA580C" stroke-width="2"/>
+<text x="177.5" y="566" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">⏰ Schedule (Asia/Kolkata)</text>
+<text x="177.5" y="586" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">19:30 IST → T-2h</text>
+<text x="177.5" y="602" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">21:20 IST → T-10m</text>
+<rect x="315" y="540" width="235" height="120" rx="12" fill="#FFF0ED" stroke="#EA4B71" stroke-width="2"/>
+<text x="432.5" y="566" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">n8n WF2 — Daily reminders</text>
+<text x="432.5" y="586" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Reads today's session</text>
+<text x="432.5" y="602" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">+ active members</text>
+<text x="432.5" y="618" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">(not opted-out)</text>
+<rect x="580" y="540" width="205" height="120" rx="12" fill="#E8FBEE" stroke="#25D366" stroke-width="2"/>
+<text x="682.5" y="566" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">WhatsApp</text>
+<text x="682.5" y="586" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">idea_throne_t2h {{topic}}</text>
+<text x="682.5" y="602" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">idea_throne_t10 {{zoom_link}}</text>
+<line x1="285" y1="600" x2="315" y2="600" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<line x1="550" y1="600" x2="580" y2="600" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<rect x="880" y="540" width="220" height="120" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>
+<text x="990" y="566" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">🎥 Zoom recording.completed</text>
+<text x="990" y="586" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">Webhook + CRC (HMAC)</text>
+<text x="990" y="602" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">download_token → MP4</text>
+<rect x="1130" y="540" width="225" height="120" rx="12" fill="#FFF0ED" stroke="#EA4B71" stroke-width="2"/>
+<text x="1242.5" y="566" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">n8n WF3 — Post-session</text>
+<text x="1242.5" y="586" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">MP4 → YouTube (unlisted)</text>
+<text x="1242.5" y="602" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">participants → attendance</text>
+<text x="1242.5" y="618" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">find paid no-shows</text>
+<rect x="1385" y="540" width="345" height="120" rx="12" fill="#E8FBEE" stroke="#25D366" stroke-width="2"/>
+<text x="1557.5" y="566" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A" text-anchor="middle">WhatsApp + Supabase</text>
+<text x="1557.5" y="586" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">idea_throne_missed {{youtube_link}}</text>
+<text x="1557.5" y="602" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.8" fill="#475569" text-anchor="middle">writes youtube_link + attendance</text>
+<line x1="1100" y1="600" x2="1130" y2="600" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<line x1="1355" y1="600" x2="1385" y2="600" stroke="#334155" stroke-width="2.2"  marker-end="url(#arw)"/>
+<rect x="40" y="720" width="410" height="210" rx="12" fill="#FEF2F2" stroke="#DC2626" stroke-width="2"/>
+<text x="56" y="748" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A">🔒 Security</text>
+<text x="56" y="772" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• HTTPS/TLS end-to-end (no localhost in prod)</text>
+<text x="56" y="792" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Webhook shared-secret / HMAC verification</text>
+<text x="56" y="812" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Captcha + rate limiting on the form</text>
+<text x="56" y="832" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Secrets in n8n credentials/$env (never hard-coded)</text>
+<text x="56" y="852" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Supabase RLS + SSL + least-privilege role</text>
+<rect x="470" y="720" width="410" height="210" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>
+<text x="486" y="748" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A">📋 Compliance — India DPDP Act 2023</text>
+<text x="486" y="772" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Explicit consent + consent_ts stored</text>
+<text x="486" y="792" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Privacy notice + purpose stated on form</text>
+<text x="486" y="812" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Right to withdraw → opt-out (WhatsApp STOP)</text>
+<text x="486" y="832" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Data minimization (only name + mobile)</text>
+<text x="486" y="852" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Fewer sub-processors = smaller DPDP surface</text>
+<rect x="900" y="720" width="410" height="210" rx="12" fill="#F0FDF4" stroke="#16A34A" stroke-width="2"/>
+<text x="916" y="748" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A">📈 Scalability</text>
+<text x="916" y="772" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• ACID Postgres, NOT Sheets (no dropped rows)</text>
+<text x="916" y="792" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Idempotent upserts (safe retries)</text>
+<text x="916" y="812" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• n8n queue mode (Redis) for high volume</text>
+<text x="916" y="832" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Retries w/ backoff on all HTTP/DB calls</text>
+<text x="916" y="852" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Stateless webhook ingestion</text>
+<rect x="1330" y="720" width="410" height="210" rx="12" fill="#FEFCE8" stroke="#CA8A04" stroke-width="2"/>
+<text x="1346" y="748" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0B1F3A">✅ IT Assurance</text>
+<text x="1346" y="772" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Dedicated error branches + logging per step</text>
+<text x="1346" y="792" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Idempotency guards (dedupe on mobile / session)</text>
+<text x="1346" y="812" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Automated DB backups + point-in-time recovery</text>
+<text x="1346" y="832" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Execution history + monitoring/alerting</text>
+<text x="1346" y="852" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#334155">• Audit trail: who/what/when persisted</text>
+</svg></div>
+<script>
+function dl(){var svgEl=document.querySelector('#host svg');var xml=new XMLSerializer().serializeToString(svgEl);
+var blob=new Blob([xml],{type:'image/svg+xml;charset=utf-8'});var url=URL.createObjectURL(blob);var img=new Image();
+img.onload=function(){var sc=2,c=document.createElement('canvas');c.width=svgEl.width.baseVal.value*sc;c.height=svgEl.height.baseVal.value*sc;
+var ctx=c.getContext('2d');ctx.setTransform(sc,0,0,sc,0,0);ctx.fillStyle='#F6F7F9';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0);URL.revokeObjectURL(url);
+c.toBlob(function(b){var a=document.createElement('a');a.download='idea_throne_architecture.png';a.href=URL.createObjectURL(b);a.click();});};img.src=url;}
+</script></body></html>

@@ -1,0 +1,801 @@
+{
+  "name": "IdeaThrone – Post-session recording",
+  "nodes": [
+    {
+      "id": "wh3",
+      "name": "Zoom Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        360
+      ],
+      "webhookId": "idea-throne-zoom-recording",
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "idea-throne-zoom-recording",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "notes": "Zoom event endpoint. Handles endpoint.url_validation (CRC) and recording.completed."
+    },
+    {
+      "id": "if3a",
+      "name": "Is URL validation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        220,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "if3a-c",
+              "leftValue": "={{ $json.body.event === 'endpoint.url_validation' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "TRUE -> CRC handshake. FALSE -> process recording."
+    },
+    {
+      "id": "crc",
+      "name": "CRC HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.body.payload.plainToken }}",
+        "dataPropertyName": "encryptedToken",
+        "encoding": "hex",
+        "secret": "={{ $env.ZOOM_WEBHOOK_SECRET_TOKEN }}"
+      },
+      "notes": "HMAC-SHA256(plainToken, ZOOM_WEBHOOK_SECRET_TOKEN) hex for Zoom CRC validation."
+    },
+    {
+      "id": "res3crc",
+      "name": "Respond CRC",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"plainToken\": $('Zoom Webhook').item.json.body.payload.plainToken, \"encryptedToken\": $json.encryptedToken } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "notes": "Returns plainToken + encryptedToken to validate the Zoom endpoint."
+    },
+    {
+      "id": "res3ack",
+      "name": "Ack 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        440,
+        460
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"received\" } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "notes": "Immediate 200 so Zoom does not retry while we process."
+    },
+    {
+      "id": "parse3",
+      "name": "Parse recording",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        460
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $('Zoom Webhook').item.json.body;\nconst obj = (body.payload && body.payload.object) || {};\nconst all = obj.recording_files || [];\nconst mp4 = all.filter(f => f.file_type === 'MP4').sort((a,b)=> (b.file_size||0)-(a.file_size||0));\nconst file = mp4[0] || all[0] || {};\nreturn { meeting_uuid: obj.uuid, meeting_id: obj.id, topic: obj.topic || 'Idea Throne',\n  start_time: obj.start_time, download_url: file.download_url || '',\n  download_token: body.download_token || '', file_type: file.file_type || '' };"
+      },
+      "notes": "Extracts meeting + best MP4 file + Zoom download_token from the event."
+    },
+    {
+      "id": "sess3",
+      "name": "Find session",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        880,
+        460
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT s.id, s.topic, s.youtube_link\nFROM (SELECT 1) AS d\nLEFT JOIN public.sessions s\n  ON s.date = ($1::timestamptz AT TIME ZONE 'Asia/Kolkata')::date\nORDER BY s.id DESC\nLIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.start_time ] }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Maps the Zoom meeting to a session row by IST date. Always returns 1 row."
+    },
+    {
+      "id": "eval3",
+      "name": "Eval session",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        460
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const id = $json.id;\nconst link = $json.youtube_link;\nreturn { session_id: id, already_uploaded: !!link,\n  should_process: (id !== null && id !== undefined) && !link };"
+      },
+      "notes": "should_process = session exists AND no youtube_link yet (idempotency guard)."
+    },
+    {
+      "id": "if3b",
+      "name": "Should process?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1320,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "if3b-c",
+              "leftValue": "={{ $json.should_process }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "TRUE -> download/upload/attendance. FALSE -> skip."
+    },
+    {
+      "id": "logskip3",
+      "name": "Log skip",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        640
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "console.log('[IdeaThrone][WF3] Skipping — no matching session or already uploaded:', JSON.stringify($json));\nreturn $json;"
+      },
+      "notes": "No session match or recording already processed."
+    },
+    {
+      "id": "dl3",
+      "name": "Download recording",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1540,
+        460
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Parse recording').item.json.download_url }}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Parse recording').item.json.download_token }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "notes": "Downloads the MP4 as binary using the Zoom download_token. Output binary field: data."
+    },
+    {
+      "id": "yt3",
+      "name": "YouTube Upload (unlisted)",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        460
+      ],
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "=Idea Throne – {{ $('Parse recording').item.json.topic }} – {{ ($('Parse recording').item.json.start_time || '').slice(0,10) }}",
+        "categoryId": "27",
+        "binaryProperty": "data",
+        "options": {
+          "privacyStatus": "unlisted",
+          "description": "=Idea Throne nightly lecture. Topic: {{ $('Parse recording').item.json.topic }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "notes": "Uploads recording to YouTube as UNLISTED (Education category). Needs youTubeOAuth2Api credential."
+    },
+    {
+      "id": "ytlink3",
+      "name": "Build youtube link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        460
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const id = $json.id || ($json.snippet && $json.resourceId && $json.resourceId.videoId);\nreturn { video_id: id, youtube_link: id ? ('https://youtu.be/' + id) : '' };"
+      },
+      "notes": "Derives canonical youtu.be link from the uploaded video id."
+    },
+    {
+      "id": "savelink3",
+      "name": "Save youtube_link",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2200,
+        460
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.sessions SET youtube_link = $1, status = 'done' WHERE id = $2\nRETURNING id, youtube_link;",
+        "options": {
+          "queryReplacement": "={{ [ $('Build youtube link').item.json.youtube_link, $('Eval session').item.json.session_id ] }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Persists the unlisted link and marks the session done."
+    },
+    {
+      "id": "parts3",
+      "name": "Zoom participants",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2420,
+        460
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.zoom.us/v2/report/meetings/{{ encodeURIComponent(encodeURIComponent($('Parse recording').item.json.meeting_uuid)) }}/participants?page_size=300",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "notes": "Zoom report API. UUID double-encoded per Zoom spec. Needs Zoom S2S OAuth (oAuth2Api) credential."
+    },
+    {
+      "id": "att3",
+      "name": "Compute attendance set",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        460
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const parts = $json.participants || [];\nconst names = parts.map(p => (p.name||'').trim().toLowerCase()).filter(Boolean);\nreturn { attended_names: Array.from(new Set(names)),\n  session_id: $('Eval session').item.json.session_id,\n  youtube_link: $('Build youtube link').item.json.youtube_link };"
+      },
+      "notes": "Builds the set of attendee names from the Zoom report."
+    },
+    {
+      "id": "paid3",
+      "name": "Get paid members",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2860,
+        460
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, full_name, replace(mobile,'+','') AS mobile_wa\nFROM public.members\nWHERE paid_status = 'active' AND opt_out = false;",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Paid (active) members who could have attended."
+    },
+    {
+      "id": "noshow3",
+      "name": "Find no-shows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        460
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const att = $('Compute attendance set').first().json;\nconst names = new Set(att.attended_names || []);\nconst members = $input.all().map(i => i.json);\nreturn members.map(m => ({ json: {\n  session_id: att.session_id, member_id: m.id, full_name: m.full_name,\n  mobile_wa: m.mobile_wa, youtube_link: att.youtube_link,\n  attended: names.has((m.full_name||'').trim().toLowerCase()) } }));"
+      },
+      "notes": "Marks each paid member attended/absent by matching name against the Zoom attendee set."
+    },
+    {
+      "id": "upatt3",
+      "name": "Upsert attendance",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3300,
+        360
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.attendance (session_id, member_id, attended)\nVALUES ($1, $2, $3)\nON CONFLICT (session_id, member_id) DO UPDATE SET attended = EXCLUDED.attended;",
+        "options": {
+          "queryReplacement": "={{ [ $json.session_id, $json.member_id, $json.attended ] }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Idempotent attendance write for every paid member (attended true/false)."
+    },
+    {
+      "id": "if3c",
+      "name": "Did NOT attend?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3300,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "if3c-c",
+              "leftValue": "={{ $json.attended === false }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "TRUE -> paid no-show -> send recording."
+    },
+    {
+      "id": "wamiss3",
+      "name": "WA – Missed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3520,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.mobile_wa, type: 'template', template: { name: 'idea_throne_missed', language: { code: 'en' }, components: [ { type: 'body', parameters: [ { type: 'text', text: $json.youtube_link } ] } ] } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "notes": "Sends idea_throne_missed with {{youtube_link}} to paid members who did not attend."
+    },
+    {
+      "id": "logmiss3",
+      "name": "Log missed fail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        620
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "console.log('[IdeaThrone][WF3] idea_throne_missed send failed:', JSON.stringify($json));\nreturn $json;"
+      },
+      "notes": "Error branch for missed-recording sends."
+    },
+    {
+      "id": "logdl3",
+      "name": "Log download fail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        660
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "console.log('[IdeaThrone][WF3] recording download failed:', JSON.stringify($json));\nreturn $json;"
+      },
+      "notes": "Error branch — Zoom download failed."
+    },
+    {
+      "id": "logup3",
+      "name": "Log upload fail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        660
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "console.log('[IdeaThrone][WF3] YouTube upload failed:', JSON.stringify($json));\nreturn $json;"
+      },
+      "notes": "Error branch — YouTube upload failed."
+    },
+    {
+      "id": "logpart3",
+      "name": "Log participants fail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        660
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "console.log('[IdeaThrone][WF3] Zoom participants fetch failed:', JSON.stringify($json));\nreturn $json;"
+      },
+      "notes": "Error branch — participants fetch failed."
+    },
+    {
+      "id": "WF3_note",
+      "name": "WF3_note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        60
+      ],
+      "parameters": {
+        "content": "## IdeaThrone – Post-session recording\nZoom recording.completed -> download MP4 -> upload UNLISTED to YouTube -> save link -> attendance -> WhatsApp idea_throne_missed to paid no-shows.\nHandles Zoom CRC (endpoint.url_validation). Idempotent: skips if youtube_link already set.\n\n**Creds:** Supabase Postgres, Zoom S2S OAuth (oAuth2Api), YouTube OAuth2, Meta WhatsApp.\n**Env:** ZOOM_WEBHOOK_SECRET_TOKEN, WHATSAPP_PHONE_NUMBER_ID.",
+        "height": 240,
+        "width": 560,
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Zoom Webhook": {
+      "main": [
+        [
+          {
+            "node": "Is URL validation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is URL validation?": {
+      "main": [
+        [
+          {
+            "node": "CRC HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ack 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRC HMAC": {
+      "main": [
+        [
+          {
+            "node": "Respond CRC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack 200": {
+      "main": [
+        [
+          {
+            "node": "Parse recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse recording": {
+      "main": [
+        [
+          {
+            "node": "Find session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find session": {
+      "main": [
+        [
+          {
+            "node": "Eval session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eval session": {
+      "main": [
+        [
+          {
+            "node": "Should process?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should process?": {
+      "main": [
+        [
+          {
+            "node": "Download recording",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log skip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download recording": {
+      "main": [
+        [
+          {
+            "node": "YouTube Upload (unlisted)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log download fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Upload (unlisted)": {
+      "main": [
+        [
+          {
+            "node": "Build youtube link",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log upload fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build youtube link": {
+      "main": [
+        [
+          {
+            "node": "Save youtube_link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save youtube_link": {
+      "main": [
+        [
+          {
+            "node": "Zoom participants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoom participants": {
+      "main": [
+        [
+          {
+            "node": "Compute attendance set",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log participants fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute attendance set": {
+      "main": [
+        [
+          {
+            "node": "Get paid members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get paid members": {
+      "main": [
+        [
+          {
+            "node": "Find no-shows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find no-shows": {
+      "main": [
+        [
+          {
+            "node": "Upsert attendance",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Did NOT attend?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did NOT attend?": {
+      "main": [
+        [
+          {
+            "node": "WA – Missed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "WA – Missed": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log missed fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  }
+}

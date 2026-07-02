@@ -1,0 +1,274 @@
+{
+  "name": "IdeaThrone – Registration intake",
+  "nodes": [
+    {
+      "id": "wh1",
+      "name": "Webhook – WP Registration",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        320
+      ],
+      "webhookId": "idea-throne-register",
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "idea-throne-register",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "notes": "POST endpoint for the WordPress registration form. Body: { full_name, mobile, consent }."
+    },
+    {
+      "id": "val1",
+      "name": "Validate & Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const b = $json.body ?? $json;\nconst name = (b.full_name ?? '').toString().trim();\nlet raw = (b.mobile ?? '').toString().trim();\nconst consent = b.consent === true || b.consent === 'true' || b.consent === 1 || b.consent === '1';\nlet d = raw.replace(/[^0-9+]/g, '');\nif (d.startsWith('+91')) {}\nelse if (d.startsWith('91') && d.length === 12) d = '+' + d;\nelse if (d.startsWith('0') && d.length === 11) d = '+91' + d.slice(1);\nelse if (/^[0-9]{10}$/.test(d)) d = '+91' + d;\nconst validMobile = /^\\+91[6-9][0-9]{9}$/.test(d);\nconst reasons = [];\nif (!name) reasons.push('full_name required');\nif (!validMobile) reasons.push('valid +91 mobile required');\nif (!consent) reasons.push('consent must be true');\nreturn { full_name: name, mobile: d, mobile_wa: d.replace('+', ''), consent,\n  consent_ts: new Date().toISOString(), valid: reasons.length === 0, reason: reasons.join('; ') };"
+      },
+      "notes": "Normalizes mobile to +91XXXXXXXXXX, validates consent===true. Sets valid + reason."
+    },
+    {
+      "id": "if1",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        440,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "if1-c",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "TRUE -> upsert + confirm. FALSE -> 400."
+    },
+    {
+      "id": "pg1",
+      "name": "Upsert member",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.members (full_name, mobile, consent_ts, paid_status, joined_at, opt_out)\nVALUES ($1, $2, $3, 'trial', now(), false)\nON CONFLICT (mobile) DO UPDATE SET full_name = EXCLUDED.full_name, consent_ts = EXCLUDED.consent_ts\nRETURNING id, full_name, mobile, paid_status;",
+        "options": {
+          "queryReplacement": "={{ [ $json.full_name, $json.mobile, $json.consent_ts ] }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Idempotent upsert on mobile. paid_status defaults to trial. Returns member id."
+    },
+    {
+      "id": "res1",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        220
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"ok\", \"member_id\": $json.id, \"mobile\": $json.mobile, \"paid_status\": $json.paid_status } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "notes": "Returns 200 to the WordPress form immediately after DB write (before WhatsApp send)."
+    },
+    {
+      "id": "wa1",
+      "name": "WA – Confirm",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1100,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.mobile.replace('+',''), type: 'template', template: { name: 'idea_throne_confirm', language: { code: 'en' } } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "notes": "Sends idea_throne_confirm template. Fire-and-log: a failure here does not affect the 200 already returned to the form."
+    },
+    {
+      "id": "log1",
+      "name": "Log confirm failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "console.log('[IdeaThrone][WF1] WhatsApp confirm failed:', JSON.stringify($json));\nreturn $json;"
+      },
+      "notes": "Error branch — surfaces WhatsApp failures in the execution log."
+    },
+    {
+      "id": "res1b",
+      "name": "Respond 400 Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        460
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"error\", \"reason\": $json.reason } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "notes": "Validation failed -> 400 with reason."
+    },
+    {
+      "id": "WF1_note",
+      "name": "WF1_note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        60
+      ],
+      "parameters": {
+        "content": "## IdeaThrone – Registration intake\nWordPress form -> validate (+91, consent) -> upsert member (trial) -> WhatsApp confirm -> 200.\n\n**Credentials needed:** Supabase Postgres, Meta WhatsApp Cloud API (httpHeaderAuth).\n**Env:** WHATSAPP_PHONE_NUMBER_ID.\n\nIdempotent on members.mobile. Keep INACTIVE until tested.",
+        "height": 220,
+        "width": 520,
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Webhook – WP Registration": {
+      "main": [
+        [
+          {
+            "node": "Validate & Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Normalize": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Upsert member",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert member": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 200 OK": {
+      "main": [
+        [
+          {
+            "node": "WA – Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WA – Confirm": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log confirm failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  }
+}
